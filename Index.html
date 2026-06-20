@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Crypto Screener & Supply Demand</title>
+    <!-- TradingView Lightweight Charts -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0b0e14; color: #d1d4dc; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* Header */
+        header { background: #151924; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2a2e39; }
+        header h1 { font-size: 18px; margin: 0; color: #fff; }
+        .live-indicator { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #089981; font-weight: bold; }
+        .dot { width: 8px; height: 8px; background-color: #089981; border-radius: 50%; animation: blink 1.5s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+        /* Layout Utama */
+        .container { display: flex; flex: 1; overflow: hidden; }
+        
+        /* Sidebar Daftar Koin */
+        .sidebar { width: 350px; background: #151924; border-right: 1px solid #2a2e39; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 15px; font-size: 14px; font-weight: bold; border-bottom: 1px solid #2a2e39; display: flex; justify-content: space-between; color: #787b86; }
+        .coin-list { flex: 1; overflow-y: auto; }
+        .coin-item { padding: 12px 15px; border-bottom: 1px solid #2a2e39; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: background 0.2s; }
+        .coin-item:hover, .coin-item.active { background: #2a2e39; }
+        .coin-symbol { font-weight: bold; color: #fff; font-size: 15px; }
+        .coin-vol { font-size: 11px; color: #787b86; margin-top: 4px; }
+        .coin-price-col { text-align: right; }
+        .coin-price { font-weight: bold; font-size: 14px; color: #fff; transition: color 0.3s; }
+        .coin-change { font-size: 12px; font-weight: bold; margin-top: 4px; }
+        .up { color: #089981; }
+        .down { color: #f23645; }
+        .flash-up { color: #089981 !important; }
+        .flash-down { color: #f23645 !important; }
+
+        /* Area Chart */
+        .main-content { flex: 1; display: flex; flex-direction: column; padding: 20px; }
+        .chart-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 15px; }
+        .chart-title-area h2 { font-size: 24px; color: #fff; margin-bottom: 5px; }
+        .live-price-large { font-size: 28px; font-weight: bold; }
+        .chart-container { flex: 1; border: 1px solid #2a2e39; border-radius: 8px; background: #151924; }
+        
+        /* Panel Penjelasan S&D */
+        .info-panel { margin-top: 15px; background: #151924; border: 1px solid #2a2e39; border-radius: 8px; padding: 15px; font-size: 13px; line-height: 1.5; }
+        .info-panel h3 { color: #fff; margin-bottom: 8px; font-size: 15px; }
+        .badge { padding: 3px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; margin-right: 5px; }
+        .bg-red { background: rgba(242,54,69,0.2); color: #f23645; }
+        .bg-green { background: rgba(8,153,129,0.2); color: #089981; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #151924; }
+        ::-webkit-scrollbar-thumb { background: #2a2e39; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #434651; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Crypto Market & Live Supply/Demand</h1>
+        <div class="live-indicator"><div class="dot"></div> REAL-TIME DATA (BINANCE)</div>
+    </header>
+
+    <div class="container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <span>Pasangan (USDT)</span>
+                <span>Harga / Kenaikan</span>
+            </div>
+            <div class="coin-list" id="coinList">
+                <div style="padding: 20px; text-align: center; color: #787b86;">Memuat data pasar...</div>
+            </div>
+        </div>
+
+        <!-- Main Chart -->
+        <div class="main-content">
+            <div class="chart-header">
+                <div class="chart-title-area">
+                    <h2 id="chartTitle">Pilih Koin</h2>
+                    <div id="largePrice" class="live-price-large">--</div>
+                </div>
+                <div style="text-align: right; color: #787b86; font-size: 13px;">
+                    Interval: 1 Jam (1H)
+                </div>
+            </div>
+            
+            <div id="tvchart" class="chart-container"></div>
+            
+            <div class="info-panel">
+                <h3>Metode Supply & Demand Kuat (Otomatis)</h3>
+                <p><span class="badge bg-red">Garis Merah (Supply)</span> Ditarik berdasarkan titik puncak tertinggi (Resistance Historis) dari 200 candle terakhir. Ini adalah area dimana institusi besar diperkirakan akan mengambil profit atau melakukan *Short sell*.</p>
+                <p style="margin-top: 5px;"><span class="badge bg-green">Garis Hijau (Demand)</span> Ditarik berdasarkan titik lembah terendah (Support Historis). Ini adalah zona akumulasi kuat dimana *buyer* agresif diperkirakan akan masuk untuk memantulkan harga naik.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- INISIALISASI CHART ---
+        const chart = LightweightCharts.createChart(document.getElementById('tvchart'), {
+            layout: { background: { type: 'solid', color: '#151924' }, textColor: '#d1d4dc' },
+            grid: { vertLines: { color: '#2a2e39' }, horzLines: { color: '#2a2e39' } },
+            crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+            timeScale: { borderColor: '#2a2e39', timeVisible: true }
+        });
+        const candleSeries = chart.addCandlestickSeries({
+            upColor: '#089981', downColor: '#f23645', borderVisible: false,
+            wickUpColor: '#089981', wickDownColor: '#f23645'
+        });
+
+        // Variabel Global
+        let currentSymbol = '';
+        let chartWebSocket = null;
+        let supplyLine = null;
+        let demandLine = null;
+
+        // --- FUNGSI FORMAT ANGKA ---
+        const formatPrice = (price) => {
+            if (price >= 1000) return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (price >= 1) return price.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+            return price.toLocaleString('en-US', { minimumFractionDigits: 6, maximumFractionDigits: 6 });
+        };
+
+        // --- FETCH TOP CRYPTO & RENDER SIDEBAR ---
+        async function fetchTopCryptos() {
+            try {
+                // Ambil data 24hr ticker dari Binance
+                const res = await fetch('https://api.binance.com/api/v3/ticker/24hr');
+                const data = await res.json();
+                
+                // Filter hanya pasangan USDT, urutkan berdasarkan volume transaksi (quote volume)
+                const usdtPairs = data
+                    .filter(c => c.symbol.endsWith('USDT'))
+                    .sort((a, b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume))
+                    .slice(0, 50); // Ambil Top 50
+
+                const coinListEl = document.getElementById('coinList');
+                coinListEl.innerHTML = ''; // Bersihkan loading
+
+                usdtPairs.forEach((coin, index) => {
+                    const price = parseFloat(coin.lastPrice);
+                    const change = parseFloat(coin.priceChangePercent);
+                    const changeClass = change >= 0 ? 'up' : 'down';
+                    const changeSign = change >= 0 ? '+' : '';
+
+                    const div = document.createElement('div');
+                    div.className = `coin-item ${index === 0 ? 'active' : ''}`;
+                    div.id = `item-${coin.symbol}`;
+                    div.onclick = () => loadCoinData(coin.symbol, div);
+                    
+                    div.innerHTML = `
+                        <div>
+                            <div class="coin-symbol">${coin.symbol.replace('USDT', '')}/USDT</div>
+                            <div class="coin-vol">Vol: ${(parseFloat(coin.quoteVolume) / 1000000).toFixed(1)}M</div>
+                        </div>
+                        <div class="coin-price-col">
+                            <div class="coin-price" id="price-${coin.symbol}">${formatPrice(price)}</div>
+                            <div class="coin-change ${changeClass}" id="change-${coin.symbol}">${changeSign}${change.toFixed(2)}%</div>
+                        </div>
+                    `;
+                    coinListEl.appendChild(div);
+                });
+
+                // Load koin pertama secara default
+                loadCoinData(usdtPairs[0].symbol, document.getElementById(`item-${usdtPairs[0].symbol}`));
+                
+                // Mulai WebSocket untuk sidebar (Update Live semua harga)
+                startTickerWebSocket();
+
+            } catch (error) {
+                console.error("Gagal mengambil daftar koin:", error);
+                document.getElementById('coinList').innerHTML = '<div style="padding: 20px; color: #f23645;">Gagal memuat data. Periksa koneksi.</div>';
+            }
+        }
+
+        // --- WEBSOCKET UNTUK SIDEBAR (ALL TICKERS) ---
+        function startTickerWebSocket() {
+            const ws = new WebSocket('wss://stream.binance.com:9443/ws/!ticker@arr');
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                data.forEach(ticker => {
+                    const priceEl = document.getElementById(`price-${ticker.s}`);
+                    if (priceEl) {
+                        const oldPrice = parseFloat(priceEl.innerText.replace(/,/g, ''));
+                        const newPrice = parseFloat(ticker.c);
+                        
+                        // Update harga dan efek flash (kedip)
+                        priceEl.innerText = formatPrice(newPrice);
+                        if (newPrice > oldPrice) {
+                            priceEl.classList.add('flash-up');
+                            setTimeout(() => priceEl.classList.remove('flash-up'), 300);
+                        } else if (newPrice < oldPrice) {
+                            priceEl.classList.add('flash-down');
+                            setTimeout(() => priceEl.classList.remove('flash-down'), 300);
+                        }
+
+                        // Update persen kenaikan
+                        const changeEl = document.getElementById(`change-${ticker.s}`);
+                        const change = parseFloat(ticker.P);
+                        changeEl.innerText = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+                        changeEl.className = `coin-change ${change >= 0 ? 'up' : 'down'}`;
+
+                        // Jika ini koin yang sedang dibuka di chart, update header
+                        if (ticker.s === currentSymbol) {
+                            const largePrice = document.getElementById('largePrice');
+                            largePrice.innerText = formatPrice(newPrice);
+                            largePrice.className = `live-price-large ${change >= 0 ? 'up' : 'down'}`;
+                        }
+                    }
+                });
+            };
+        }
+
+        // --- FUNGSI LOAD DATA CHART (HISTORIS) ---
+        async function loadCoinData(symbol, element) {
+            currentSymbol = symbol;
+            
+            // UI Active State
+            document.querySelectorAll('.coin-item').forEach(el => el.classList.remove('active'));
+            if(element) element.classList.add('active');
+            
+            document.getElementById('chartTitle').innerText = symbol.replace('USDT', ' / USDT');
+            document.getElementById('largePrice').innerText = "Memuat...";
+            document.getElementById('largePrice').className = "live-price-large";
+
+            // Putus koneksi WS Chart lama jika ada
+            if (chartWebSocket) { chartWebSocket.close(); }
+            
+            // Hapus zona S&D lama
+            if (supplyLine) candleSeries.removePriceLine(supplyLine);
+            if (demandLine) candleSeries.removePriceLine(demandLine);
+
+            // Fetch Historis dari REST API Binance (Interval 1 Jam, 200 Candle)
+            try {
+                const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1h&limit=200`);
+                const data = await res.json();
+                
+                const formattedData = data.map(d => ({
+                    time: d[0] / 1000 + 25200, // +25200 detik untuk menyesuaikan ke zona waktu WIB (UTC+7)
+                    open: parseFloat(d[1]), high: parseFloat(d[2]), low: parseFloat(d[3]), close: parseFloat(d[4])
+                }));
+
+                candleSeries.setData(formattedData);
+                chart.timeScale().fitContent();
+
+                // Hitung & Gambar Zona Supply & Demand
+                drawSupplyDemandZones(formattedData);
+
+                // Mulai WebSocket untuk Chart ini agar bergerak Real-time
+                startChartWebSocket(symbol);
+
+            } catch (error) {
+                console.error("Gagal memuat chart:", error);
+            }
+        }
+
+        // --- FUNGSI GAMBAR SUPPLY & DEMAND KEKUATAN TINGGI ---
+        function drawSupplyDemandZones(data) {
+            // Logika Sederhana: Cari nilai tertinggi mutlak dan terendah mutlak dalam periode
+            let maxHigh = Math.max(...data.map(d => d.high));
+            let minLow = Math.min(...data.map(d => d.low));
+
+            supplyLine = candleSeries.createPriceLine({
+                price: maxHigh,
+                color: '#f23645',
+                lineWidth: 2,
+                lineStyle: LightweightCharts.LineStyle.Solid,
+                axisLabelVisible: true,
+                title: 'Supply Kuat',
+            });
+
+            demandLine = candleSeries.createPriceLine({
+                price: minLow,
+                color: '#089981',
+                lineWidth: 2,
+                lineStyle: LightweightCharts.LineStyle.Solid,
+                axisLabelVisible: true,
+                title: 'Demand Kuat',
+            });
+        }
+
+        // --- WEBSOCKET UNTUK CHART (KANDIL REAL-TIME) ---
+        function startChartWebSocket(symbol) {
+            // Gunakan interval 1h sesuai dengan data historis
+            const streamUrl = `wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@kline_1h`;
+            chartWebSocket = new WebSocket(streamUrl);
+
+            chartWebSocket.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                const kline = message.k;
+                
+                // Update candle terakhir yang sedang berjalan di chart
+                candleSeries.update({
+                    time: kline.t / 1000 + 25200, // Sesuaikan UTC+7 WIB
+                    open: parseFloat(kline.o),
+                    high: parseFloat(kline.h),
+                    low: parseFloat(kline.l),
+                    close: parseFloat(kline.c)
+                });
+            };
+        }
+
+        // Resize otomatis saat jendela diperbesar/diperkecil
+        window.addEventListener('resize', () => {
+            chart.resize(document.getElementById('tvchart').clientWidth, document.getElementById('tvchart').clientHeight);
+        });
+
+        // Jalankan saat halaman dibuka
+        fetchTopCryptos();
+    </script>
+</body>
+</html>
